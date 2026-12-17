@@ -69,15 +69,24 @@ def validate_sglang_abort_auth(sglang: Any, *, validate_primary: bool = True) ->
         _effective_abort_token(sglang, groups, rollout_external=False)
 
 
+def resolve_rollout_abort_model_id(args: Any) -> str:
+    """Match the router used by generation, which may differ from the trainer model."""
+    routers = args.sglang_model_routers
+    if routers is None:
+        raise ValueError("Rollout abort requires resolved per-model routers")
+    router = (args.sglang_router_ip, args.sglang_router_port)
+    model_ids = [name for name, address in routers.items() if address == router]
+    if len(model_ids) != 1:
+        raise ValueError(f"Rollout abort requires one model for router {router!r}; got {model_ids}")
+    return model_ids[0]
+
+
 def resolve_rollout_abort_headers(args: Any) -> dict[str, str] | None:
     """Bearer headers for `/abort_request` on the rollout router's SGLang workers, or `None` when unauthenticated."""
     sglang = args.sglang
-    routers = args.sglang_model_routers
-    if routers is not None:
-        router = (args.sglang_router_ip, args.sglang_router_port)
-        model_ids = [name for name, address in routers.items() if address == router]
-        assert len(model_ids) == 1, f"Rollout abort requires one model for router {router!r}; got {model_ids}"
-        target_models = [model for model in sglang.models if model.name == model_ids[0]]
+    if args.sglang_model_routers is not None:
+        model_id = resolve_rollout_abort_model_id(args)
+        target_models = [model for model in sglang.models if model.name == model_id]
     else:
         target_models = sglang.models[:1]
     groups = [

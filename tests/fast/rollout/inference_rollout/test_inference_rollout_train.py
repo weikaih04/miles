@@ -79,10 +79,22 @@ class TestAbort:
             aborted=False,
             inference_controller_provider=SimpleNamespace(get_handle=Mock(return_value=controller)),
         )
-        with pytest.raises(ValueError, match="Dynamo abort requires"):
+        with pytest.raises(ValueError, match="Rollout abort requires"):
             await inference_rollout_train.abort(state, set(), rollout_id=0)
         controller.abort_model.assert_not_awaited()
         controller.abort_all.assert_not_awaited()
+
+    @pytest.mark.parametrize("routers", [{}, {"a": ("router", 8000), "b": ("router", 8000)}])
+    def test_abort_headers_reject_unknown_or_ambiguous_router(self, routers):
+        args = Namespace(
+            sglang=make_sglang_config(api_key="test-api", admin_api_key=None),
+            sglang_router_ip="router",
+            sglang_router_port=8000,
+            sglang_model_routers=routers,
+            rollout_external=False,
+        )
+        with pytest.raises(ValueError, match="Rollout abort requires one model for router"):
+            resolve_rollout_abort_headers(args)
 
     async def test_one_unresponsive_worker_does_not_stop_abort_cleanup(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
