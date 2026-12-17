@@ -36,6 +36,11 @@ def resolve_admin_api_key(flag: str | None) -> str | None:
     return os.environ.get("SGLANG_ADMIN_API_KEY") if flag is None else flag
 
 
+def _admin_route_token(api_key: str | None, admin_api_key: str | None) -> str | None:
+    # SGLang's ADMIN_FORCE / ADMIN_OPTIONAL routes take admin_api_key whenever the server has one, else api_key.
+    return admin_api_key or api_key
+
+
 def _compute_headers(api_key: str | None) -> dict[str, str]:
     return {
         "Content-Type": "application/json; charset=utf-8",
@@ -50,7 +55,7 @@ def _effective_abort_token(sglang: Any, groups: list[Any], *, rollout_external: 
         pairs = [(sglang.base_args["api_key"], sglang.base_args["admin_api_key"])]
 
     tokens = {
-        (resolve_admin_api_key(admin_key) if rollout_external else admin_key) or api_key
+        _admin_route_token(api_key, resolve_admin_api_key(admin_key) if rollout_external else admin_key)
         for api_key, admin_key in pairs
     }
     assert (
@@ -186,8 +191,7 @@ class SGLangApiClient:
 
     @property
     def _headers(self) -> dict[str, str]:
-        # SGLang's ADMIN_FORCE / ADMIN_OPTIONAL routes take admin_api_key whenever the server has one, else api_key.
-        return _compute_headers(self.admin_api_key or self.api_key)
+        return _compute_headers(_admin_route_token(self.api_key, self.admin_api_key))
 
     async def _make_request(
         self,
